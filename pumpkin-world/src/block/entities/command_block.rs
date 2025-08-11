@@ -1,7 +1,8 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
 
 use async_trait::async_trait;
 use pumpkin_util::math::position::BlockPos;
+use tokio::sync::Mutex;
 
 use super::BlockEntity;
 
@@ -11,6 +12,7 @@ pub struct CommandBlockEntity {
     _condition_met: AtomicBool,
     _auto: AtomicBool,
     pub dirty: AtomicBool,
+    pub command: Mutex<Arc<String>>,
 }
 
 impl CommandBlockEntity {
@@ -22,7 +24,16 @@ impl CommandBlockEntity {
             _condition_met: AtomicBool::new(false),
             _auto: AtomicBool::new(false),
             dirty: AtomicBool::new(false),
+            command: Mutex::new(Arc::new(String::new())),
         }
+    }
+    pub async fn set_command(&self, command: String) {
+        let mut cmd = self.command.lock().await;
+        *cmd = Arc::new(command);
+        self.dirty.store(true, Ordering::Relaxed);
+    }
+    pub async fn get_command(&self) -> Arc<String> {
+        self.command.lock().await.clone()
     }
 }
 

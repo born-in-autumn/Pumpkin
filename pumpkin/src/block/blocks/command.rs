@@ -8,8 +8,7 @@ use pumpkin_world::{block::entities::command_block::CommandBlockEntity, tick::Ti
 use crate::{
     block::{
         BlockBehaviour, BlockMetadata, CanPlaceAtArgs, OnNeighborUpdateArgs, OnScheduledTickArgs,
-    },
-    world::World,
+    }, command::CommandSender, world::World
 };
 
 use super::redstone::block_receives_redstone_power;
@@ -78,9 +77,44 @@ impl BlockBehaviour for CommandBlock {
             if block_entity.resource_location() != CommandBlockEntity::ID {
                 return;
             }
-            // TODO
+            // TODO invoke commandDispatcher
+            let command_entity: &CommandBlockEntity = match block_entity.as_any().downcast_ref::<CommandBlockEntity>() {
+                Some(entity) => entity,
+                None =>  {
+                    log::error!(
+                        "Failed to downcast block entity at {:?} to CommandBlockEntity",
+                        args.position
+                    );
+                    return;
+                }
+            };
+
+            let command = command_entity.get_command().await;
+            let mut sender=  CommandSender:: Console;
+            if command.is_empty() {
+                return;
+            }
+            let server = match args.world.server.upgrade() {
+                Some(server) => server,
+                None => {
+                    log::error!("server is not available for command execution at {:?}", args.position);
+                    return;
+                }
+            };
+            let server_clone: std::sync::Arc<crate::server::Server> = server.clone();
+            let command_clone = command.clone(); 
+            tokio::spawn(async move {
+                let dispatcher = server_clone.command_dispatcher.read().await;
+                match dispatcher.handle_command(&mut sender, &server_clone, &command_clone).await {
+                    Ok(_) => {
+                        log::info!("command excute successfully!");
+                    }
+                    Err(e) => {
+                        log::warn!("command excute failed!");
+                    }
+                }
+            })
         }
-    }
 
     async fn can_place_at(&self, args: CanPlaceAtArgs<'_>) -> bool {
         if let Some(player) = args.player {
