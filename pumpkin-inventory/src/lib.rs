@@ -11,5 +11,5 @@ pub mod screen_handler;
 pub mod slot;
 pub mod sync_handler;
 pub mod window_property;
-
+pub mod command_block_screen_handler;
 pub use error::InventoryError;
